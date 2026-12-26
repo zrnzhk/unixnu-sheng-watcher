@@ -1,0 +1,46 @@
+name: watch-unixnu-sheng
+
+on:
+  schedule:
+    - cron: '*/30 * * * *'
+  workflow_dispatch:
+    inputs:
+      send_test_email:
+        description: "Send a test email immediately"
+        type: boolean
+        default: true
+
+permissions:
+  contents: write
+
+concurrency:
+  group: watch-unixnu-sheng
+  cancel-in-progress: false
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: check updates and notify
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+          SMTP_USER: ${{ secrets.SMTP_USER }}
+          SMTP_TO: ${{ secrets.SMTP_TO }}
+          SMTP_PASS: ${{ secrets.SMTP_PASS }}
+          SEND_TEST_EMAIL: ${{ inputs.send_test_email || 'false' }}
+        run: python3 scripts/check_updates.py
+
+      - name: commit state if changed
+        run: |
+          if [ -n "$(git status --porcelain state/state.json 2>/dev/null || true)" ]; then
+            git config user.name "github-actions[bot]"
+            git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+            git add state/state.json
+            git commit -m "chore: update UniXNU-sheng watcher state"
+            git push
+          else
+            echo "State unchanged."
+          fi
